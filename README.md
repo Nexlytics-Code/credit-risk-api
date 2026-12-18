@@ -1,6 +1,6 @@
 # Credit Risk Scoring API
 
-![CI](https://github.com/Nexlytics-Code/credit-risk-api/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/dckennedy301/credit-risk-api/actions/workflows/ci.yml/badge.svg)
 
 **Live demo:** _coming soon at credit.dckennedy.co.za_ · **Interactive API docs:** `/docs`
 
