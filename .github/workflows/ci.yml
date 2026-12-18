@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --extra train --frozen
+      - name: Lint
+        run: make lint
+      - name: Test
+        run: make test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Train on real data
+        run: uv sync --extra train --frozen && make data && make train
+      - name: Build image
+        run: docker build -t credit-risk-api .
+      - name: Smoke-test container
+        run: |
+          docker run -d -p 8000:8000 --name api credit-risk-api
+          for i in $(seq 1 20); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf -X POST localhost:8000/score -H 'Content-Type: application/json' \
+            -d '{"limit_bal":50000,"education":2,"pay_status":[2,2,0,0,0,0],"bill_amounts":[48000,47000,45000,30000,28000,26000],"payments":[0,1000,1500,1200,1000,1000]}'
+      # Deploy step (Render deploy hook or `flyctl deploy`) is added when deploying.
