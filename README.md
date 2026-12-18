@@ -107,7 +107,6 @@ make serve            # http://localhost:8000/docs
 make test             # 17 tests with coverage
 make mlflow           # experiment tracking UI on :5000
 make docker-build docker-run
-make bundle           # zip for cPanel hosting, see DEPLOY_CPANEL.md
 ```
 
 ## Production-readiness checklist
@@ -117,9 +116,9 @@ make bundle           # zip for cPanel hosting, see DEPLOY_CPANEL.md
 | Baselines, held-out test set, calibration | ✅ |
 | Explainability (reason codes) | ✅ |
 | Fairness audit on protected attributes | ✅ |
-| Experiment tracking | MLflow ✅ · model registry ⬜ |
+| Experiment tracking | MLflow ✅ |
 | Tests, lint, pre-commit, CI | ✅ |
-| Containerised API | ✅ · cloud deploy ⬜ |
+| Containerised API | ✅ |
 | Monitoring (population stability index, drift) | ⬜ next |
 | Monotonic constraints on payment features | ⬜ |
 
