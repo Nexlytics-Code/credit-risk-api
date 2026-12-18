@@ -47,3 +47,39 @@ def test_risky_applicant_scores_higher(client):
 def test_rejects_wrong_history_length(client):
     bad = GOOD | {"pay_status": [0, 0, 0]}
     assert client.post("/score", json=bad).status_code == 422
+
+
+def test_ui_is_served_at_root(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "Credit risk scoring" in resp.text
+
+
+def test_cpanel_entry_point_serves_api(model_dir, monkeypatch):
+    """passenger_wsgi.py (cPanel) wraps the same app for WSGI servers."""
+    import io
+    import json
+    import sys
+    from pathlib import Path
+
+    monkeypatch.setattr(api, "MODEL_DIR", model_dir)
+    api.state.clear()
+    sys.path.insert(0, str(Path(__file__).parents[1]))
+    import passenger_wsgi
+
+    environ = {
+        "REQUEST_METHOD": "GET",
+        "PATH_INFO": "/health",
+        "SERVER_NAME": "test",
+        "SERVER_PORT": "80",
+        "wsgi.url_scheme": "http",
+        "wsgi.input": io.BytesIO(),
+        "wsgi.errors": sys.stderr,
+        "QUERY_STRING": "",
+    }
+    status = {}
+    body = b"".join(
+        passenger_wsgi.application(environ, lambda s, h, exc_info=None: status.update(s=s))
+    )
+    assert status["s"].startswith("200")
+    assert json.loads(body)["model_loaded"] is True

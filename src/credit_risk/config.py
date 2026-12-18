@@ -29,8 +29,8 @@ RANDOM_SEED = 42
 # (lost interest margin), so a missed default is weighted more heavily.
 COST_FALSE_APPROVE = 5.0  # approve, then customer defaults
 COST_FALSE_DECLINE = 1.0  # decline a customer who would have repaid
-# Applicants within this PD band above the cut-off go to manual review.
-REVIEW_BAND = 0.10
+# Applicants within this PD band just below the cut-off go to manual review.
+REVIEW_BAND = 0.03
 
 # Risk grades by probability-of-default upper bound.
 GRADES = [("A", 0.05), ("B", 0.10), ("C", 0.20), ("D", 0.35), ("E", 1.0)]

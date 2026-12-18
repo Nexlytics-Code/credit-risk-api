@@ -4,23 +4,37 @@ Run locally:  uvicorn credit_risk.api:app --reload
 Docs:         http://localhost:8000/docs
 """
 
+import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from credit_risk import __version__
 from credit_risk.config import BILL_AMT, MODEL_DIR, MONTHS, PAY_AMT, PAY_STATUS
 from credit_risk.model import CreditRiskModel, grade
 
+STATIC_DIR = Path(__file__).parent / "static"
 state: dict[str, CreditRiskModel] = {}
+_load_lock = threading.Lock()
+
+
+def load_model() -> CreditRiskModel:
+    """Load once, on startup or on first request. WSGI hosts such as cPanel/Passenger
+    have no startup event, so the model must also be loadable lazily."""
+    with _load_lock:
+        if "model" not in state:
+            state["model"] = CreditRiskModel.load(MODEL_DIR)
+    return state["model"]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    state["model"] = CreditRiskModel.load(MODEL_DIR)
+    load_model()
     yield
     state.clear()
 
@@ -78,9 +92,10 @@ class ScoreResponse(BaseModel):
 
 
 def get_model() -> CreditRiskModel:
-    if "model" not in state:
-        raise HTTPException(503, "Model not loaded")
-    return state["model"]
+    try:
+        return load_model()
+    except FileNotFoundError as exc:
+        raise HTTPException(503, "Model not available") from exc
 
 
 def to_frame(applicant: Applicant) -> pd.DataFrame:
@@ -93,7 +108,11 @@ def to_frame(applicant: Applicant) -> pd.DataFrame:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "model_loaded": "model" in state}
+    try:
+        load_model()
+    except FileNotFoundError:
+        return {"status": "degraded", "model_loaded": False}
+    return {"status": "ok", "model_loaded": True}
 
 
 @app.get("/model-info")
@@ -121,3 +140,7 @@ def score(applicant: Applicant) -> ScoreResponse:
         reasons=model.reason_codes(frame)[0],
         model_version=model.metadata.version,
     )
+
+
+# The demo UI, served from "/". Mounted last so API routes take precedence.
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="ui")

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Credit Risk Scoring Demo | Dylan Kennedy</title>
+  <meta name="description" content="Live demo of a credit risk model: probability of default, risk grade, decision and reason codes." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <!-- Loaded without blocking rendering; falls back to system fonts if unavailable -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <style>
+    :root {
+      --bg: #ffffff; --surface: #f8f9fa; --border: #e5e7eb; --text: #111827; --muted: #6b7280;
+      --accent: #4f46e5; --accent-lt: #eef2ff; --radius: 10px;
+      --good: #047857; --good-lt: #ecfdf5; --warn: #b45309; --warn-lt: #fffbeb; --bad: #b91c1c; --bad-lt: #fef2f2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Inter, system-ui, sans-serif; color: var(--text); background: var(--surface); line-height: 1.5; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 20px 60px; }
+    header { margin-bottom: 28px; }
+    .eyebrow { font-size: .75rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+    h1 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.02em; margin: 6px 0 8px; }
+    .lede { color: var(--muted); max-width: 680px; }
+    .links { margin-top: 12px; display: flex; gap: 16px; flex-wrap: wrap; font-size: .9rem; }
+    .links a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .links a:hover { text-decoration: underline; }
+    .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+    h2 { font-size: 1rem; margin-bottom: 14px; }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    button { font: inherit; cursor: pointer; border-radius: 8px; }
+    .preset { padding: 6px 12px; font-size: .85rem; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+    .preset:hover { border-color: var(--accent); color: var(--accent); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select { width: 100%; font: inherit; font-size: .9rem; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+    input:focus, select:focus { outline: 2px solid var(--accent-lt); border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; table-layout: fixed; }
+    th { text-align: left; font-size: .75rem; color: var(--muted); font-weight: 600; padding: 4px 4px 6px; }
+    td { padding: 3px 4px; }
+    td:first-child { color: var(--muted); white-space: nowrap; padding-right: 8px; }
+    td input, td select { padding: 5px 6px; font-size: .82rem; }
+    .hint { font-size: .78rem; color: var(--muted); margin-top: 8px; }
+    .submit { margin-top: 18px; width: 100%; padding: 11px; border: 0; background: var(--accent); color: #fff; font-weight: 600; }
+    .submit:hover { filter: brightness(1.08); }
+    .submit:disabled { opacity: .6; cursor: wait; }
+    .placeholder { color: var(--muted); font-size: .9rem; padding: 32px 0; text-align: center; }
+    .pd { font-size: 2.6rem; font-weight: 700; letter-spacing: -.03em; }
+    .pd-label { font-size: .8rem; color: var(--muted); }
+    .pills { display: flex; gap: 8px; margin: 10px 0 18px; }
+    .pill { font-size: .8rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+    .good { background: var(--good-lt); color: var(--good); }
+    .warn { background: var(--warn-lt); color: var(--warn); }
+    .bad { background: var(--bad-lt); color: var(--bad); }
+    .scale { position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--good-lt), var(--warn-lt) 50%, var(--bad-lt)); border: 1px solid var(--border); margin: 8px 0 4px; }
+    .marker { position: absolute; top: -5px; width: 4px; height: 18px; border-radius: 2px; background: var(--text); transform: translateX(-2px); }
+    .cutoff { position: absolute; top: -3px; height: 14px; border-left: 2px dashed var(--muted); }
+    .scale-labels { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); margin-bottom: 18px; }
+    .reasons { list-style: none; }
+    .reasons li { padding: 10px 0; border-top: 1px solid var(--border); font-size: .88rem; }
+    .reason-head { display: flex; justify-content: space-between; gap: 12px; }
+    .reason-bar { height: 6px; border-radius: 999px; background: var(--bad); opacity: .75; margin-top: 6px; }
+    .muted { color: var(--muted); font-size: .8rem; }
+    .error { color: var(--bad); font-size: .88rem; }
+    .model { margin-top: 24px; font-size: .82rem; color: var(--muted); }
+    .model strong { color: var(--text); }
+    .month-short { display: none; }
+    @media (max-width: 520px) {
+      .wrap { padding: 24px 12px 40px; }
+      .card { padding: 16px; }
+      col.c-month { width: 9% !important; } col.c-status { width: 41% !important; }
+      col.c-bill { width: 26% !important; } col.c-paid { width: 24% !important; }
+      td, th { padding-left: 2px; padding-right: 2px; }
+      td input, td select { font-size: .75rem; padding: 4px 3px; }
+      .month-note { display: none; }
+      .month-short { display: inline; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">Machine learning demo</p>
+      <h1>Credit risk scoring</h1>
+      <p class="lede">Enter six months of a customer's credit-card history. The model estimates the probability that they default next month, assigns a risk grade, recommends a decision and explains the main reasons.</p>
+      <div class="links">
+        <a href="https://github.com/Nexlytics-Code/credit-risk-api" target="_blank" rel="noopener">Code &amp; results on GitHub</a>
+        <a href="docs" target="_blank" rel="noopener">API documentation</a>
+        <a href="https://dckennedy.co.za" target="_blank" rel="noopener">Dylan Kennedy</a>
+      </div>
+    </header>
+
+    <div class="grid">
+      <form class="card" id="form">
+        <h2>Applicant</h2>
+        <div class="presets" aria-label="Example applicants">
+          <button type="button" class="preset" data-preset="reliable">Reliable payer</button>
+          <button type="button" class="preset" data-preset="stretched">High balance, paying late</button>
+          <button type="button" class="preset" data-preset="arrears">In arrears</button>
+        </div>
+        <div class="row">
+          <div>
+            <label for="limit">Credit limit</label>
+            <input id="limit" type="number" min="1000" step="1000" required />
+          </div>
+          <div>
+            <label for="education">Education</label>
+            <select id="education">
+              <option value="1">Graduate school</option>
+              <option value="2">University</option>
+              <option value="3">High school</option>
+              <option value="4">Other</option>
+            </select>
+          </div>
+        </div>
+        <table>
+          <colgroup><col class="c-month" style="width:16%"><col class="c-status" style="width:38%"><col class="c-bill" style="width:24%"><col class="c-paid" style="width:22%"></colgroup>
+          <thead><tr><th><span class="month-note">Month</span><span class="month-short">#</span></th><th>Repayment status</th><th>Balance</th><th>Paid</th></tr></thead>
+          <tbody id="months"></tbody>
+        </table>
+        <p class="hint">Month 1 is the most recent statement. Amounts are in the dataset's currency (New Taiwan dollars).</p>
+        <button class="submit" id="submit" type="submit">Score applicant</button>
+      </form>
+
+      <section class="card" id="result" aria-live="polite">
+        <h2>Result</h2>
+        <p class="placeholder">Pick an example or fill in the form, then press <strong>Score applicant</strong>.</p>
+      </section>
+    </div>
+
+    <p class="model" id="model-info"></p>
+  </div>
+
+  <script>
+    const STATUS = [
+      [-2, "No spending"], [-1, "Paid in full"], [0, "Paid minimum"],
+      [1, "1 month late"], [2, "2 months late"], [3, "3 months late"], [4, "4 months late"],
+      [5, "5 months late"], [6, "6 months late"], [7, "7 months late"], [8, "8+ months late"],
+    ];
+    const PRESETS = {
+      reliable: { limit: 200000, education: 1, status: [0, 0, 0, 0, 0, 0],
+        bills: [42000, 40500, 39000, 41000, 38000, 37500], pays: [2500, 2400, 2600, 2300, 2200, 2100] },
+      stretched: { limit: 50000, education: 2, status: [1, 0, 0, 0, 0, 0],
+        bills: [47500, 46800, 45900, 44000, 43200, 42000], pays: [0, 1800, 1700, 1600, 1600, 1500] },
+      arrears: { limit: 30000, education: 3, status: [3, 2, 2, 1, 0, 0],
+        bills: [31500, 30800, 30000, 29200, 28000, 27000], pays: [0, 0, 300, 500, 1000, 1000] },
+    };
+    const $ = (id) => document.getElementById(id);
+    const fmtPct = (x) => (100 * x).toFixed(1) + "%";
+
+    const tbody = $("months");
+    for (let m = 1; m <= 6; m++) {
+      const options = STATUS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+      tbody.insertAdjacentHTML("beforeend", `<tr>
+        <td>${m}${m === 1 ? ' <span class="month-note">(latest)</span>' : ""}</td>
+        <td><select aria-label="Month ${m} repayment status" data-k="status">${options}</select></td>
+        <td><input aria-label="Month ${m} balance" data-k="bills" type="number" min="0" step="100" required></td>
+        <td><input aria-label="Month ${m} amount paid" data-k="pays" type="number" min="0" step="100" required></td>
+      </tr>`);
+    }
+    const fields = (k) => [...tbody.querySelectorAll(`[data-k="${k}"]`)];
+
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      $("limit").value = p.limit;
+      $("education").value = p.education;
+      fields("status").forEach((el, i) => (el.value = p.status[i]));
+      fields("bills").forEach((el, i) => (el.value = p.bills[i]));
+      fields("pays").forEach((el, i) => (el.value = p.pays[i]));
+    }
+    document.querySelectorAll(".preset").forEach((b) =>
+      b.addEventListener("click", () => { applyPreset(b.dataset.preset); $("form").requestSubmit(); }));
+    applyPreset("reliable");
+
+    let threshold = null;
+    const toneFor = (decision) => ({ approve: "good", review: "warn", decline: "bad" })[decision];
+
+    function render(r) {
+      const tone = toneFor(r.decision);
+      const maxImpact = Math.max(...r.reasons.map((x) => x.impact), 0.01);
+      const reasons = r.reasons.length
+        ? `<ul class="reasons">${r.reasons.map((x) => `<li>
+            <div class="reason-head"><span>${x.description}</span><span class="muted">${x.value}</span></div>
+            <div class="reason-bar" style="width:${Math.max(8, (100 * x.impact) / maxImpact)}%"></div>
+          </li>`).join("")}</ul>`
+        : `<p class="muted">No factor raised this applicant's risk noticeably.</p>`;
+      const cutoff = threshold != null
+        ? `<div class="cutoff" style="left:${100 * threshold}%" title="Decline cut-off"></div>` : "";
+      $("result").innerHTML = `
+        <h2>Result</h2>
+        <div class="pd">${fmtPct(r.probability_of_default)}</div>
+        <div class="pd-label">Probability of default next month</div>
+        <div class="pills">
+          <span class="pill ${tone}">Grade ${r.grade}</span>
+          <span class="pill ${tone}">${r.decision[0].toUpperCase() + r.decision.slice(1)}</span>
+        </div>
+        <div class="scale">${cutoff}<div class="marker" style="left:${100 * r.probability_of_default}%"></div></div>
+        <div class="scale-labels"><span>0%</span><span>${threshold != null ? "dashed line = decline cut-off (" + fmtPct(threshold) + ")" : ""}</span><span>100%</span></div>
+        <h2>Main reasons risk went up</h2>
+        ${reasons}`;
+    }
+
+    $("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = {
+        limit_bal: Number($("limit").value),
+        education: Number($("education").value),
+        pay_status: fields("status").map((el) => Number(el.value)),
+        bill_amounts: fields("bills").map((el) => Number(el.value)),
+        payments: fields("pays").map((el) => Number(el.value)),
+      };
+      $("submit").disabled = true;
+      try {
+        const res = await fetch("score", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (!res.ok) throw new Error((await res.json()).detail?.toString() || res.statusText);
+        render(await res.json());
+      } catch (err) {
+        $("result").innerHTML = `<h2>Result</h2><p class="error">Could not score this applicant: ${err.message}</p>`;
+      } finally {
+        $("submit").disabled = false;
+      }
+    });
+
+    fetch("model-info").then((r) => r.json()).then((m) => {
+      threshold = m.threshold;
+      const x = m.metrics;
+      $("model-info").innerHTML = `Model <strong>${m.version}</strong> · XGBoost trained on 30,000 real credit-card customers ·
+        test AUC <strong>${x.xgb_auc}</strong> (logistic regression ${x.logreg_auc}) ·
+        sex, age and marital status excluded from the model and audited for fairness.`;
+    }).catch(() => {});
+
+    // Score the first example on load (after the submit handler is attached).
+    $("form").requestSubmit();
+  </script>
+</body>
+</html>

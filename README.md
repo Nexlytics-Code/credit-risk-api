@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/Nexlytics-Code/credit-risk-api/actions/workflows/ci.yml/badge.svg)
 
-**Live API:** _TODO: deploy URL_ · **Interactive docs:** _TODO: URL_/docs
+**Live demo:** _coming soon at credit.dckennedy.co.za_ · **Interactive API docs:** `/docs`
 
 Scores a credit applicant from 6 months of account history and returns a **probability of default (PD)**, a **risk grade (A–E)**, an **approve / review / decline decision**, and the **reason codes** behind it. Lenders need all of these: the PD for pricing and provisioning, the decision for automation, and the reasons because a declined customer must be told why.
 
@@ -50,6 +50,7 @@ Approval-rate ratios are 0.92 (sex) and 0.83 (age), both above the common 0.8 "f
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/` | Demo UI |
 | GET | `/health` | Liveness and model-loaded check |
 | GET | `/model-info` | Model version, cut-off, metrics, fairness audit |
 | POST | `/score` | Score one applicant |
@@ -106,6 +107,7 @@ make serve            # http://localhost:8000/docs
 make test             # 17 tests with coverage
 make mlflow           # experiment tracking UI on :5000
 make docker-build docker-run
+make bundle           # zip for cPanel hosting, see DEPLOY_CPANEL.md
 ```
 
 ## Production-readiness checklist

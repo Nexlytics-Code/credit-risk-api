@@ -5,9 +5,8 @@ description = "Credit risk scoring API: probability of default, risk grade, deci
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    # Runtime: everything the API container needs
+    # Runtime: the app and model (the web server is chosen per host, see extras)
     "fastapi>=0.115",
-    "uvicorn[standard]>=0.32",
     "pydantic>=2.9",
     "numpy>=2.0",
     "pandas>=2.2",
@@ -20,6 +19,16 @@ train = [
     "scikit-learn>=1.5",
     "mlflow>=2.17",
     "python-calamine>=0.3",  # reads the source .xls file
+]
+
+# Standalone server for Docker / local runs
+server = [
+    "uvicorn[standard]>=0.32",
+]
+
+# cPanel/Passenger hosting: adapts the ASGI app to WSGI (see passenger_wsgi.py)
+cpanel = [
+    "a2wsgi>=1.10",
 ]
 
 [dependency-groups]

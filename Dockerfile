@@ -7,10 +7,10 @@ WORKDIR /app
 
 # Install dependencies first so code changes don't invalidate this layer.
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --extra server --no-install-project
 
 COPY src ./src
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --extra server
 
 COPY models ./models
 
