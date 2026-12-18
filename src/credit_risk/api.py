@@ -2,15 +2,22 @@
 
 Run locally:  uvicorn credit_risk.api:app --reload
 Docs:         http://localhost:8000/docs
+
+The demo page can also be hosted elsewhere (credit.dckennedy.co.za) and call this API
+across origins: ALLOWED_ORIGINS lists the sites that may do that.
 """
 
+import os
 import threading
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -46,6 +53,43 @@ app = FastAPI(
     version=__version__,
     lifespan=lifespan,
 )
+
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get("ALLOWED_ORIGINS", "https://credit.dckennedy.co.za").split(",")
+    if o.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
+# Simple per-client limit on /score: the API is public and runs on a home PC.
+SCORE_LIMIT_PER_MINUTE = int(os.environ.get("SCORE_LIMIT_PER_MINUTE", "60"))
+_recent_requests: dict[str, deque] = defaultdict(deque)
+_rate_lock = threading.Lock()
+
+
+def client_ip(request: Request) -> str:
+    # Behind a proxy (Tailscale Funnel), the caller's address is in X-Forwarded-For.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def check_rate_limit(request: Request) -> None:
+    now = time.monotonic()
+    with _rate_lock:
+        times = _recent_requests[client_ip(request)]
+        while times and now - times[0] > 60:
+            times.popleft()
+        if len(times) >= SCORE_LIMIT_PER_MINUTE:
+            raise HTTPException(429, "Too many requests, please wait a minute")
+        times.append(now)
+
 
 SixMonths = Annotated[list[float], Field(min_length=MONTHS, max_length=MONTHS)]
 
@@ -129,7 +173,8 @@ def model_info() -> dict:
 
 
 @app.post("/score", response_model=ScoreResponse)
-def score(applicant: Applicant) -> ScoreResponse:
+def score(applicant: Applicant, request: Request) -> ScoreResponse:
+    check_rate_limit(request)
     model = get_model()
     frame = to_frame(applicant)
     pd_value = float(model.predict_pd(frame)[0])

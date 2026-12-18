@@ -55,31 +55,29 @@ def test_ui_is_served_at_root(client):
     assert "Credit risk scoring" in resp.text
 
 
-def test_cpanel_entry_point_serves_api(model_dir, monkeypatch):
-    """passenger_wsgi.py (cPanel) wraps the same app for WSGI servers."""
-    import io
-    import json
-    import sys
-    from pathlib import Path
-
-    monkeypatch.setattr(api, "MODEL_DIR", model_dir)
-    api.state.clear()
-    sys.path.insert(0, str(Path(__file__).parents[1]))
-    import passenger_wsgi
-
-    environ = {
-        "REQUEST_METHOD": "GET",
-        "PATH_INFO": "/health",
-        "SERVER_NAME": "test",
-        "SERVER_PORT": "80",
-        "wsgi.url_scheme": "http",
-        "wsgi.input": io.BytesIO(),
-        "wsgi.errors": sys.stderr,
-        "QUERY_STRING": "",
-    }
-    status = {}
-    body = b"".join(
-        passenger_wsgi.application(environ, lambda s, h, exc_info=None: status.update(s=s))
+def test_cors_allows_the_demo_site(client):
+    resp = client.options(
+        "/score",
+        headers={
+            "Origin": "https://credit.dckennedy.co.za",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
     )
-    assert status["s"].startswith("200")
-    assert json.loads(body)["model_loaded"] is True
+    assert resp.headers["access-control-allow-origin"] == "https://credit.dckennedy.co.za"
+
+
+def test_cors_blocks_other_sites(client):
+    resp = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in resp.headers
+
+
+def test_score_is_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(api, "SCORE_LIMIT_PER_MINUTE", 2)
+    api._recent_requests.clear()
+    headers = {"X-Forwarded-For": "203.0.113.7"}
+    codes = [client.post("/score", json=GOOD, headers=headers).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    other = client.post("/score", json=GOOD, headers={"X-Forwarded-For": "203.0.113.8"})
+    assert other.status_code == 200
+    api._recent_requests.clear()

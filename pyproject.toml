@@ -26,11 +26,6 @@ server = [
     "uvicorn[standard]>=0.32",
 ]
 
-# cPanel/Passenger hosting: adapts the ASGI app to WSGI (see passenger_wsgi.py)
-cpanel = [
-    "a2wsgi>=1.10",
-]
-
 [dependency-groups]
 dev = [
     "pytest>=8.3",

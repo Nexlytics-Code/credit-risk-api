@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Credit Risk Scoring Demo | Dylan Kennedy</title>
   <meta name="description" content="Live demo of a credit risk model: probability of default, risk grade, decision and reason codes." />
+  <!-- Where the scoring API lives. Empty = same server as this page. `make site` sets it for the static copy. -->
+  <meta name="api-base" content="" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234f46e5'/%3E%3Cpath d='M8 22l6-7 4 4 6-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <!-- Loaded without blocking rendering; falls back to system fonts if unavailable -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -65,6 +68,13 @@
     .error { color: var(--bad); font-size: .88rem; }
     .model { margin-top: 24px; font-size: .82rem; color: var(--muted); }
     .model strong { color: var(--text); }
+    .notice { display: none; gap: 12px; align-items: flex-start; background: var(--warn-lt); border: 1px solid #fcd34d; color: #78350f; border-radius: var(--radius); padding: 14px 16px; margin-bottom: 20px; font-size: .9rem; }
+    .notice.show { display: flex; }
+    .notice strong { display: block; color: #78350f; }
+    .notice a { color: #78350f; font-weight: 600; }
+    .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); margin-top: 6px; }
+    .sample { display: inline-block; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; margin-bottom: 10px; }
+    .is-offline .preset, .is-offline .submit { opacity: .5; cursor: not-allowed; }
     .month-short { display: none; }
     @media (max-width: 520px) {
       .wrap { padding: 24px 12px 40px; }
@@ -85,11 +95,20 @@
       <h1>Credit risk scoring</h1>
       <p class="lede">Enter six months of a customer's credit-card history. The model estimates the probability that they default next month, assigns a risk grade, recommends a decision and explains the main reasons.</p>
       <div class="links">
-        <a href="https://github.com/Nexlytics-Code/credit-risk-api" target="_blank" rel="noopener">Code &amp; results on GitHub</a>
-        <a href="docs" target="_blank" rel="noopener">API documentation</a>
+        <a href="https://github.com/dckennedy301/credit-risk-api" target="_blank" rel="noopener">Code &amp; results on GitHub</a>
+        <a href="docs" id="docs-link" target="_blank" rel="noopener">API documentation</a>
         <a href="https://dckennedy.co.za" target="_blank" rel="noopener">Dylan Kennedy</a>
       </div>
     </header>
+
+    <div class="notice" id="offline" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <div>
+        <strong>The model server is offline right now.</strong>
+        The model runs on my own machine and will be back shortly. This page checks again every 30 seconds and reconnects by itself.
+        Meanwhile, the result shown is a saved example, and the <a href="https://github.com/dckennedy301/credit-risk-api" target="_blank" rel="noopener">code and full results are on GitHub</a>.
+      </div>
+    </div>
 
     <div class="grid">
       <form class="card" id="form">
@@ -120,7 +139,7 @@
           <tbody id="months"></tbody>
         </table>
         <p class="hint">Month 1 is the most recent statement. Amounts are in the dataset's currency (New Taiwan dollars).</p>
-        <button class="submit" id="submit" type="submit">Score applicant</button>
+        <button class="submit" id="submit" type="submit" disabled>Connecting to the model…</button>
       </form>
 
       <section class="card" id="result" aria-live="polite">
@@ -146,6 +165,7 @@
       arrears: { limit: 30000, education: 3, status: [3, 2, 2, 1, 0, 0],
         bills: [31500, 30800, 30000, 29200, 28000, 27000], pays: [0, 0, 300, 500, 1000, 1000] },
     };
+    const API = document.querySelector('meta[name="api-base"]').content.replace(/\/?$/, "/").replace(/^\/$/, "");
     const $ = (id) => document.getElementById(id);
     const fmtPct = (x) => (100 * x).toFixed(1) + "%";
 
@@ -170,13 +190,21 @@
       fields("pays").forEach((el, i) => (el.value = p.pays[i]));
     }
     document.querySelectorAll(".preset").forEach((b) =>
-      b.addEventListener("click", () => { applyPreset(b.dataset.preset); $("form").requestSubmit(); }));
+      b.addEventListener("click", () => { if (!online) return; applyPreset(b.dataset.preset); $("form").requestSubmit(); }));
     applyPreset("reliable");
 
     let threshold = null;
     const toneFor = (decision) => ({ approve: "good", review: "warn", decline: "bad" })[decision];
 
-    function render(r) {
+    // Shown while the server is offline: a real response saved from this model.
+    const SAMPLE_PRESET = "arrears";
+    const SAMPLE = {"probability_of_default": 0.6315, "grade": "E", "decision": "decline", "reasons": [
+      {"description": "Months overdue on the latest statement", "value": 3.0, "impact": 1.074},
+      {"description": "Worst arrears in the last 6 months", "value": 3.0, "impact": 0.458},
+      {"description": "Number of late months in the last 6 months", "value": 4.0, "impact": 0.247}]};
+    const SAMPLE_THRESHOLD = 0.14;
+
+    function render(r, sample = false) {
       const tone = toneFor(r.decision);
       const maxImpact = Math.max(...r.reasons.map((x) => x.impact), 0.01);
       const reasons = r.reasons.length
@@ -189,6 +217,7 @@
         ? `<div class="cutoff" style="left:${100 * threshold}%" title="Decline cut-off"></div>` : "";
       $("result").innerHTML = `
         <h2>Result</h2>
+        ${sample ? '<span class="sample">Saved example · "In arrears"</span>' : ""}
         <div class="pd">${fmtPct(r.probability_of_default)}</div>
         <div class="pd-label">Probability of default next month</div>
         <div class="pills">
@@ -201,8 +230,57 @@
         ${reasons}`;
     }
 
+    // ---- Server online / offline -------------------------------------------------
+    let online = false;
+    let retryTimer = null;
+    const RETRY_MS = 30000;
+
+    async function fetchWithTimeout(url, options = {}, ms = 8000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try { return await fetch(url, { ...options, signal: ctrl.signal }); }
+      finally { clearTimeout(t); }
+    }
+
+    function setOffline() {
+      online = false;
+      document.body.classList.add("is-offline");
+      $("offline").classList.add("show");
+      $("submit").disabled = true;
+      $("submit").textContent = "Model server offline";
+      $("docs-link").style.display = "none";
+      threshold = SAMPLE_THRESHOLD;
+      applyPreset(SAMPLE_PRESET);
+      render(SAMPLE, true);
+      if (!$("model-info").textContent) $("model-info").innerHTML =
+        "XGBoost trained on 30,000 real credit-card customers · test AUC <strong>0.79</strong> (logistic regression 0.76) · " +
+        "sex, age and marital status excluded from the model and audited for fairness.";
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(checkServer, RETRY_MS);
+    }
+
+    function setOnline() {
+      const wasOffline = !online;
+      online = true;
+      document.body.classList.remove("is-offline");
+      $("offline").classList.remove("show");
+      $("submit").disabled = false;
+      $("submit").textContent = "Score applicant";
+      $("docs-link").style.display = "";
+      if (wasOffline) { loadModelInfo(); applyPreset("reliable"); $("form").requestSubmit(); }
+    }
+
+    async function checkServer() {
+      try {
+        const res = await fetchWithTimeout(API + "health", {}, 6000);
+        const body = await res.json();
+        if (res.ok && body.model_loaded) setOnline(); else setOffline();
+      } catch { setOffline(); }
+    }
+
     $("form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!online) return;
       const body = {
         limit_bal: Number($("limit").value),
         education: Number($("education").value),
@@ -212,17 +290,26 @@
       };
       $("submit").disabled = true;
       try {
-        const res = await fetch("score", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        if (!res.ok) throw new Error((await res.json()).detail?.toString() || res.statusText);
+        let res;
+        try {
+          res = await fetchWithTimeout(API + "score", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, 15000);
+        } catch {
+          setOffline();  // network error or timeout: the server went away
+          return;
+        }
+        if (!res.ok) {
+          const detail = await res.json().catch(() => ({}));
+          throw new Error(detail.detail?.toString() || res.statusText);
+        }
         render(await res.json());
       } catch (err) {
         $("result").innerHTML = `<h2>Result</h2><p class="error">Could not score this applicant: ${err.message}</p>`;
       } finally {
-        $("submit").disabled = false;
+        if (online) $("submit").disabled = false;
       }
     });
 
-    fetch("model-info").then((r) => r.json()).then((m) => {
+    const loadModelInfo = () => fetchWithTimeout(API + "model-info").then((r) => r.json()).then((m) => {
       threshold = m.threshold;
       const x = m.metrics;
       $("model-info").innerHTML = `Model <strong>${m.version}</strong> · XGBoost trained on 30,000 real credit-card customers ·
@@ -230,8 +317,9 @@
         sex, age and marital status excluded from the model and audited for fairness.`;
     }).catch(() => {});
 
-    // Score the first example on load (after the submit handler is attached).
-    $("form").requestSubmit();
+    $("docs-link").href = API + "docs";
+    // On load: check the server, then score the first example (after the submit handler is attached).
+    checkServer();
   </script>
 </body>
 </html>

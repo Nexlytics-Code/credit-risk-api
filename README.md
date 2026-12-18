@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/dckennedy301/credit-risk-api/actions/workflows/ci.yml/badge.svg)
 
-**Live demo:** _coming soon at credit.dckennedy.co.za_ · **Interactive API docs:** `/docs`
+**Live demo:** [credit.dckennedy.co.za](https://credit.dckennedy.co.za) · **Interactive API docs:** `/docs`
 
 Scores a credit applicant from 6 months of account history and returns a **probability of default (PD)**, a **risk grade (A–E)**, an **approve / review / decline decision**, and the **reason codes** behind it. Lenders need all of these: the PD for pricing and provisioning, the decision for automation, and the reasons because a declined customer must be told why.
 
@@ -107,6 +107,8 @@ make serve            # http://localhost:8000/docs
 make test             # 17 tests with coverage
 make mlflow           # experiment tracking UI on :5000
 make docker-build docker-run
+make up               # run the API in Docker on this machine, see DEPLOY.md
+make site             # static demo page for credit.dckennedy.co.za
 ```
 
 ## Production-readiness checklist

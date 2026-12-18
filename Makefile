@@ -1,7 +1,7 @@
-.PHONY: bundle install lint format test data train train-synthetic serve mlflow docker-build docker-run check
+.PHONY: site up down logs install lint format test data train train-synthetic serve mlflow docker-build docker-run check
 
 install:            ## Install all dependencies (runtime + training + dev) and git hooks
-	uv sync --extra train --extra server --extra cpanel
+	uv sync --extra train --extra server
 	uv run pre-commit install
 
 lint:               ## Check code style
@@ -38,12 +38,24 @@ docker-run:         ## Run the API image on :8000
 
 check: lint test    ## Everything CI runs before building
 
-bundle:             ## Build dist/credit-risk-cpanel.zip for cPanel "Setup Python App"
-	test -f models/model.json || (echo "Train a model first: make data train" && exit 1)
-	rm -rf dist/cpanel && mkdir -p dist/cpanel
-	uv export --no-dev --no-hashes --no-emit-project --extra cpanel --format requirements-txt -o dist/cpanel/requirements.txt
-	cp -r src models passenger_wsgi.py dist/cpanel/
-	find dist/cpanel -name __pycache__ -prune -exec rm -rf {} +
-	cd dist/cpanel && rm -f ../credit-risk-cpanel.zip && zip -qr ../credit-risk-cpanel.zip .
-	@echo "Built dist/credit-risk-cpanel.zip"
+up:                 ## Run the API on this PC in Docker (restarts on reboot), on 127.0.0.1:8000
+	docker compose up -d --build
 
+down:               ## Stop the API container
+	docker compose down
+
+logs:               ## Follow the API container's logs
+	docker compose logs -f
+
+# Public URL of the API (Tailscale Funnel on this PC). Override: make site API_URL=https://...
+API_URL ?= https://srv-diag.tailfab441.ts.net/
+SITE_TAR = credit-risk-site-$(shell date +%F).tar.gz
+
+site:               ## Build the static demo page for credit.dckennedy.co.za (Elitehost) as a .tar.gz
+	rm -rf dist/site && mkdir -p dist/site
+	sed 's#<meta name="api-base" content="" />#<meta name="api-base" content="$(API_URL)" />#' \
+		src/credit_risk/static/index.html > dist/site/index.html
+	grep -q 'content="$(API_URL)"' dist/site/index.html
+	cp deploy/htaccess dist/site/.htaccess
+	tar -czf dist/$(SITE_TAR) -C dist/site .
+	@echo "Built dist/$(SITE_TAR) (API: $(API_URL))"

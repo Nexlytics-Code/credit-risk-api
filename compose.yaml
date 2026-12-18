@@ -1,0 +1,19 @@
+# Runs the scoring API on this PC. Tailscale Funnel publishes 127.0.0.1:8000 to the internet.
+services:
+  api:
+    build: .
+    image: credit-risk-api
+    container_name: credit-risk-api
+    restart: unless-stopped        # comes back after a reboot or crash
+    ports:
+      - "127.0.0.1:8000:8000"      # localhost only: the public way in is Tailscale Funnel
+    environment:
+      ALLOWED_ORIGINS: "https://credit.dckennedy.co.za"
+      SCORE_LIMIT_PER_MINUTE: "60"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
