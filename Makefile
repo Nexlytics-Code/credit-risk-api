@@ -1,4 +1,4 @@
-.PHONY: site up down logs install lint format test data train train-synthetic serve mlflow docker-build docker-run check
+.PHONY: site up down logs charts install lint format test data train train-synthetic serve mlflow docker-build docker-run check
 
 install:            ## Install all dependencies (runtime + training + dev) and git hooks
 	uv sync --extra train --extra server
@@ -20,6 +20,9 @@ data:               ## Download the UCI dataset and write data/processed/credit.
 
 train:              ## Train on the real dataset
 	uv run python -m credit_risk.train
+
+charts:             ## Redraw the README chart images from models/report.json
+	uv run python -m credit_risk.charts
 
 train-synthetic:    ## Train on generated data (smoke tests)
 	uv run python -m credit_risk.train --synthetic
@@ -56,6 +59,7 @@ site:               ## Build the static demo page for credit.dckennedy.co.za (El
 	sed 's#<meta name="api-base" content="" />#<meta name="api-base" content="$(API_URL)" />#' \
 		src/credit_risk/static/index.html > dist/site/index.html
 	grep -q 'content="$(API_URL)"' dist/site/index.html
+	cp src/credit_risk/static/favicon.ico src/credit_risk/static/logo.png models/report.json dist/site/
 	cp deploy/htaccess dist/site/.htaccess
 	tar -czf dist/$(SITE_TAR) -C dist/site .
 	@echo "Built dist/$(SITE_TAR) (API: $(API_URL))"

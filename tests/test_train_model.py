@@ -40,3 +40,16 @@ def test_grades_cover_range():
 def test_ks_perfect_and_threshold_choice():
     assert ks_statistic([0, 0, 1, 1], [0.1, 0.2, 0.8, 0.9]) == 1.0
     assert 0.05 <= choose_threshold([0, 0, 1, 1], [0.1, 0.2, 0.8, 0.9]) <= 0.8
+
+
+def test_report_has_chart_data(report, model):
+    training = report["training"]
+    assert len(training["valid_auc"]) == len(training["rounds"]) >= training["best_round"]
+    assert set(report["roc"]) == {"xgboost", "logistic_regression", "rule"}
+    assert report["roc"]["xgboost"]["auc"] == model.metadata.metrics["xgb_auc"]
+    assert report["roc"]["xgboost"]["points"][0] == [0.0, 0.0]
+    assert report["roc"]["xgboost"]["points"][-1] == [1.0, 1.0]
+    assert len(report["calibration"]) == 10
+    cutoff = report["cutoff"]
+    assert cutoff["chosen"] in cutoff["thresholds"]
+    assert len(cutoff["cost_test"]) == len(cutoff["thresholds"])

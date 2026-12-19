@@ -18,6 +18,7 @@ from typing import Annotated
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -185,6 +186,15 @@ def score(applicant: Applicant, request: Request) -> ScoreResponse:
         reasons=model.reason_codes(frame)[0],
         model_version=model.metadata.version,
     )
+
+
+@app.get("/report.json", include_in_schema=False)
+def report() -> FileResponse:
+    """Chart data from the training run (training curve, ROC, calibration, cut-off)."""
+    path = Path(MODEL_DIR) / "report.json"
+    if not path.exists():
+        raise HTTPException(404, "No training report")
+    return FileResponse(path, media_type="application/json")
 
 
 # The demo UI, served from "/". Mounted last so API routes take precedence.

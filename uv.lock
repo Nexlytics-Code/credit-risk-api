@@ -715,6 +715,7 @@ server = [
     { name = "uvicorn", extra = ["standard"] },
 ]
 train = [
+    { name = "matplotlib" },
     { name = "mlflow" },
     { name = "python-calamine" },
     { name = "scikit-learn" },
@@ -732,6 +733,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "matplotlib", marker = "extra == 'train'", specifier = ">=3.9" },
     { name = "mlflow", marker = "extra == 'train'", specifier = ">=2.17" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", specifier = ">=2.2" },

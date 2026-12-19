@@ -52,7 +52,13 @@ def test_rejects_wrong_history_length(client):
 def test_ui_is_served_at_root(client):
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "Credit risk scoring" in resp.text
+    assert "Will this customer repay?" in resp.text
+    assert client.get("/favicon.ico").status_code == 200
+
+
+def test_training_report_is_served(client):
+    body = client.get("/report.json").json()
+    assert {"training", "roc", "calibration", "cutoff"} <= set(body)
 
 
 def test_cors_allows_the_demo_site(client):

@@ -14,7 +14,7 @@ Scores a credit applicant from 6 months of account history and returns a **proba
 | Logistic regression (traditional scorecard) | 0.758 | 0.52 | 0.42 |
 | **XGBoost (this API)** | **0.790** | **0.58** | **0.44** |
 
-Gini and KS are the standard measures of how well a credit score separates defaulters from good payers. Probabilities are reasonably calibrated (Brier score 0.131; per-decile calibration table logged to MLflow).
+Gini and KS are the standard measures of how well a credit score separates defaulters from good payers. Probabilities are well calibrated (Brier score 0.131; see the calibration chart below).
 
 **Business impact.** The approve/decline cut-off is chosen on a separate validation set to minimise expected cost, assuming approving a customer who defaults costs **5×** as much as declining a good customer (an assumption, set in `config.py`). At the chosen cut-off (PD 0.14):
 
@@ -25,6 +25,17 @@ Gini and KS are the standard measures of how well a credit score separates defau
 | Expected cost per applicant | 1.11 | **0.55** (−51%) |
 
 The cost ratio drives the approval rate: a lender with higher margins would use a lower ratio, approve more customers and accept more defaults.
+
+### Charts
+
+All four come from the training run behind the live model (`models/report.json`, regenerated with `make charts`). The demo page draws the same charts interactively.
+
+| | |
+|---|---|
+| ![Training curve: validation AUC levels off and training keeps the best 140 trees](docs/img/training-curve.png) | ![ROC curves: XGBoost 0.79, logistic regression 0.76, rule 0.72](docs/img/roc.png) |
+| ![Calibration: predicted and actual default rates line up across risk tenths](docs/img/calibration.png) | ![Expected cost by cut-off: lowest near 14%, half the cost of approving everyone](docs/img/cutoff.png) |
+
+**Why AUC, not accuracy:** only 22% of customers default, so approving everyone is already 78% "accurate" while catching no defaulters. AUC measures how well the model ranks risky customers above safe ones, which is how credit scorecards are judged.
 
 ## Fairness
 

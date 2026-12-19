@@ -43,7 +43,8 @@ XGB_PARAMS = {
     "subsample": 0.8,
     "colsample_bytree": 0.8,
     "min_child_weight": 5,
-    "eval_metric": "auc",
+    # Early stopping watches the last metric (AUC) on the last eval set (validation).
+    "eval_metric": ["logloss", "auc"],
     "early_stopping_rounds": 50,
     "random_state": RANDOM_SEED,
 }
@@ -128,7 +129,9 @@ def train(df: pd.DataFrame, source: str) -> CreditRiskModel:
     logreg = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)).fit(x_tr, y_tr)
     logreg_pd = logreg.predict_proba(x_te)[:, 1]
 
-    clf = xgb.XGBClassifier(**XGB_PARAMS).fit(x_tr, y_tr, eval_set=[(x_va, y_va)], verbose=False)
+    clf = xgb.XGBClassifier(**XGB_PARAMS).fit(
+        x_tr, y_tr, eval_set=[(x_tr, y_tr), (x_va, y_va)], verbose=False
+    )
     pd_valid = clf.predict_proba(x_va)[:, 1]
     pd_test = clf.predict_proba(x_te)[:, 1]
     threshold = choose_threshold(y_va, pd_valid)
@@ -162,11 +165,104 @@ def train(df: pd.DataFrame, source: str) -> CreditRiskModel:
         metrics=metrics,
         fairness=fairness,
     )
-    _log_to_mlflow(metrics, fairness, calibration, source)
-    return CreditRiskModel(clf.get_booster(), meta)
+    report = build_report(
+        clf.evals_result(),
+        int(clf.best_iteration),
+        y_te,
+        {"xgboost": pd_test, "logistic_regression": logreg_pd, "rule": rule_score},
+        metrics,
+        y_va,
+        pd_valid,
+        len(va),
+    )
+    _log_to_mlflow(metrics, fairness, calibration, source, report)
+    return CreditRiskModel(clf.get_booster(), meta), report
 
 
-def _log_to_mlflow(metrics: dict, fairness: dict, calibration: list, source: str) -> None:
+def _roc_points(y, score, max_points: int = 120) -> list[list[float]]:
+    fpr, tpr, _ = roc_curve(y, score)
+    idx = np.unique(np.linspace(0, len(fpr) - 1, min(max_points, len(fpr))).astype(int))
+    return [[round(float(fpr[i]), 4), round(float(tpr[i]), 4)] for i in idx]
+
+
+def build_report(
+    evals: dict,
+    best_iteration: int,
+    y_te,
+    test_scores: dict,
+    metrics: dict,
+    y_va,
+    pd_valid,
+    n_valid: int,
+) -> dict:
+    """Data behind the charts on the demo page and in the README, all from this run.
+
+    - training: AUC and log-loss per boosting round on train and validation data
+    - roc: ROC curves on the untouched test set, for the model and both baselines
+    - calibration: predicted vs observed default rate, by tenth of predicted risk (test)
+    - cutoff: cost and approval rate for each possible cut-off. The cut-off is
+      chosen on validation data, then reported on test data.
+    """
+    train_curve, valid_curve = evals["validation_0"], evals["validation_1"]
+    pd_test = test_scores["xgboost"]
+    grid = np.round(np.arange(0.02, 0.61, 0.01), 2)
+    base_rate = float(np.mean(y_te))
+    frame = pd.DataFrame({"y": y_te, "pd": pd_test})
+    frame["bin"] = pd.qcut(frame["pd"], 10, labels=False, duplicates="drop")
+    calib = frame.groupby("bin").agg(
+        predicted=("pd", "mean"), observed=("y", "mean"), n=("y", "size")
+    )
+    return {
+        "summary": {
+            "n_train": int(metrics["n_train"]),
+            "n_valid": int(n_valid),
+            "n_test": int(metrics["n_test"]),
+            "default_rate": round(base_rate, 4),
+            "accuracy_if_approve_all": round(1 - base_rate, 4),
+            "best_iteration": best_iteration,
+            "threshold": metrics["threshold"],
+        },
+        "training": {
+            "rounds": list(range(1, len(train_curve["auc"]) + 1)),
+            "train_auc": [round(v, 4) for v in train_curve["auc"]],
+            "valid_auc": [round(v, 4) for v in valid_curve["auc"]],
+            "train_logloss": [round(v, 4) for v in train_curve["logloss"]],
+            "valid_logloss": [round(v, 4) for v in valid_curve["logloss"]],
+            "best_round": best_iteration + 1,
+        },
+        "roc": {
+            name: {
+                "auc": round(float(roc_auc_score(y_te, score)), 4),
+                "points": _roc_points(y_te, score),
+            }
+            for name, score in test_scores.items()
+        },
+        "calibration": [
+            {
+                "predicted": round(float(r.predicted), 4),
+                "observed": round(float(r.observed), 4),
+                "n": int(r.n),
+            }
+            for r in calib.itertuples()
+        ],
+        "cutoff": {
+            "thresholds": grid.tolist(),
+            "cost_valid": [round(expected_cost(y_va, pd_valid, t), 4) for t in grid],
+            "cost_test": [round(expected_cost(y_te, pd_test, t), 4) for t in grid],
+            "approval_rate_test": [round(float((pd_test < t).mean()), 4) for t in grid],
+            "default_rate_if_approved_test": [
+                round(float(y_te[pd_test < t].mean()), 4) if (pd_test < t).any() else 0.0
+                for t in grid
+            ],
+            "cost_approve_all": metrics["expected_cost_approve_all"],
+            "chosen": metrics["threshold"],
+        },
+    }
+
+
+def _log_to_mlflow(
+    metrics: dict, fairness: dict, calibration: list, source: str, report: dict
+) -> None:
     try:
         import mlflow
     except ImportError:
@@ -180,6 +276,7 @@ def _log_to_mlflow(metrics: dict, fairness: dict, calibration: list, source: str
         mlflow.log_metrics(metrics)
         mlflow.log_dict(fairness, "fairness.json")
         mlflow.log_dict({"bins": calibration}, "calibration.json")
+        mlflow.log_dict(report, "report.json")
 
 
 def main() -> None:
@@ -192,8 +289,9 @@ def main() -> None:
 
     df, source = (make_synthetic(), "synthetic") if args.synthetic else (load(args.data), "uci")
     log.info("Training on %s: %d applicants", source, len(df))
-    model = train(df, source)
+    model, report = train(df, source)
     model.save(args.output)
+    (args.output / "report.json").write_text(json.dumps(report, separators=(",", ":")))
     log.info("Saved model %s to %s", model.metadata.version, args.output)
     print(
         json.dumps(
